@@ -1,0 +1,51 @@
+name: TWRP Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build TWRP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v3
+        with:
+          submodules: true
+
+      - name: Set up environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf libncurses5-dev \
+            libssl-dev libxml2-utils lzop pngcrush schedtool xsltproc zip zlib1g-dev imagemagick \
+            lz4 android-sdk-libsparse-utils python3 python3-pip liblz4-tool
+
+      - name: Install repo tool
+        run: |
+          mkdir -p ~/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+rx ~/bin/repo
+          echo 'export PATH=~/bin:$PATH' >> $GITHUB_ENV
+
+      - name: Initialize and sync TWRP source
+        run: |
+          mkdir -p ~/twrp
+          cd ~/twrp
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
+          repo sync -j$(nproc) --force-sync
+          ln -sf $GITHUB_WORKSPACE/device device
+
+      - name: Start the build
+        run: |
+          cd ~/twrp
+          source build/envsetup.sh
+          lunch twrp_RMX3782-eng
+          mka recoveryimage
+
+      - name: Upload Recovery Image
+        uses: actions/upload-artifact@v3
+        with:
+          name: twrp-RMX3782
+          path: ~/twrp/out/target/product/RMX3782/recovery.img
+
